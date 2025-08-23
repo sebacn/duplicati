@@ -331,7 +331,9 @@ namespace Duplicati.Library.Backend
         {
             string parentFolder = "root";
             string parentFolderPath = string.Empty;
-            foreach (string folder in this.RootPath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
+            string[] folders = this.RootPath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+
+            foreach (string folder in folders)
             {
                 string nextPath = parentFolderPath + "/" + folder;
                 DriveItem folderItem;
@@ -347,7 +349,23 @@ namespace Duplicati.Library.Backend
                         Folder = new FolderFacet(),
                     };
 
-                    folderItem = await this.PostAsync(string.Format("{0}/items/{1}/children", this.DrivePrefix, parentFolder), newFolder, cancelToken).ConfigureAwait(false);
+                    try
+                    {
+                        folderItem = await this.PostAsync(string.Format("{0}/items/{1}/children", this.DrivePrefix, parentFolder), newFolder, cancelToken).ConfigureAwait(false);
+                    }
+                    catch  (MicrosoftGraphException)
+                    {
+                        if (folders.Last() == folder)
+                        {
+                            throw; //throw exception if last folder not created
+                        }
+
+                        //for shared folder path parent folders can be not accesible until reach shared folder full path
+                        //continue next to subfolders to reach path that match to shared folder and create child subfolders under shared folder if needed
+                        //note: for share folder must be used advanced option drive-id fron onedrive where originated shared folder
+                        parentFolderPath = nextPath;
+                        continue; 
+                    }
                 }
 
                 parentFolder = folderItem.Id;
