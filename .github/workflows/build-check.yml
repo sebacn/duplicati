@@ -1,0 +1,41 @@
+name: Build check
+
+# Builds the code of every pull request to master. The job "Build check" is meant to be a
+# required status check for master, so it has no path filter: a check that is skipped
+# would leave the pull request waiting for it.
+on:
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same pull request replaces the older run
+  group: build-check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build_check:
+    name: Build check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.x
+
+      - name: Restore NuGet dependencies
+        run: dotnet restore Duplicati.slnx
+
+      - name: Build Duplicati
+        run: dotnet build --no-restore Duplicati.slnx
