@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
+using System;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
@@ -33,7 +34,7 @@ namespace Duplicati.Library
         /// </summary>
         public const string DISABLE_AUTHENTICATION_PROPERTY = "OAuthHttpMessageHandler_DisableAuthentication";
 
-        private readonly OAuthHelperHttpClient m_oauth;
+        private readonly OAuthHelperHttpClient? m_oauth;
 
         public OAuthHttpMessageHandler(string authid, string protocolKey, string oauthurl)
         {
@@ -49,6 +50,14 @@ namespace Duplicati.Library
             this.m_oauth = oauth;
         }
 
+        /// <summary>
+        /// Creates the handler without a token client, for handlers that get the access tokens without an AuthID.
+        /// These must override <see cref="SendAsync"/>
+        /// </summary>
+        protected OAuthHttpMessageHandler()
+        {
+        }
+
         private static readonly HttpRequestOptionsKey<bool> PreventAuthenticationOption = new HttpRequestOptionsKey<bool>("PreventAuthentication");
 
         /// <summary>
@@ -62,10 +71,18 @@ namespace Duplicati.Library
             return request;
         }
 
+        /// <summary>
+        /// Checks if the request was given to <see cref="PreventAuthentication"/>
+        /// </summary>
+        /// <param name="request">The request to check</param>
+        /// <returns><c>true</c> if the request must be sent without authentication; <c>false</c> otherwise</returns>
+        protected static bool IsAuthenticationPrevented(HttpRequestMessage request)
+            => request.Options.TryGetValue(PreventAuthenticationOption, out var preventAuth) && preventAuth;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (!request.Options.TryGetValue(PreventAuthenticationOption, out var preventAuth) || !preventAuth)
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await this.m_oauth.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false));
+            if (!IsAuthenticationPrevented(request))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await (this.m_oauth ?? throw new InvalidOperationException("The handler has no token client")).GetAccessTokenAsync(cancellationToken).ConfigureAwait(false));
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
     }

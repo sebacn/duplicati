@@ -43,6 +43,26 @@ namespace Duplicati.Library.Backend.Strings
         public static string DriveIdShort { get { return LC.L(@"Optional ID of the drive"); } }
     }
 
+    internal static class OneDriveShared
+    {
+        public static string Description(string mssadescription, string mssalink, string msopdescription, string msoplink) { return LC.L(@"Store files in a single folder of a Microsoft OneDrive for Business or SharePoint drive via the Microsoft Graph API, signed in as an app registration that is given access to that folder only. Usage of this backend requires that you agree to the terms in {0} ({1}) and {2} ({3}).", mssadescription, mssalink, msopdescription, msoplink); }
+        public static string DisplayName { get { return LC.L(@"Microsoft OneDrive Shared Folder"); } }
+        public static string TenantIdLong { get { return LC.L(@"The ID or a verified domain name of the Microsoft Entra tenant that owns the drive."); } }
+        public static string TenantIdShort { get { return LC.L(@"The Microsoft Entra tenant"); } }
+        public static string ClientIdLong { get { return LC.L(@"The application (client) ID of the app registration. The app needs the application permission Files.SelectedOperations.Selected, and the write role on the shared folder."); } }
+        public static string ClientIdShort { get { return LC.L(@"The application (client) ID"); } }
+        public static string ClientSecretLong { get { return LC.L(@"The value of a client secret of the app registration. This is not the ID of the secret."); } }
+        public static string ClientSecretShort { get { return LC.L(@"The client secret"); } }
+        public static string DriveIdLong { get { return LC.L(@"The ID of the drive that has the shared folder. Graph returns it as parentReference.driveId for the folder."); } }
+        public static string DriveIdShort { get { return LC.L(@"The ID of the drive"); } }
+        public static string FolderIdLong { get { return LC.L(@"The item ID of the shared folder. The path in the URL is a path inside this folder, and can be empty."); } }
+        public static string FolderIdShort { get { return LC.L(@"The ID of the shared folder"); } }
+        public static string MissingOption(string option) { return LC.L(@"The option --{0} is required", option); }
+        public static string InvalidOption(string option) { return LC.L(@"The value of the option --{0} has characters that are not valid in an ID", option); }
+        public static string SignInFailed(string message) { return LC.L(@"Failed to sign in as the app registration: {0}", message); }
+        public static string MissingAccessToken { get { return LC.L(@"The sign-in response has no access token"); } }
+    }
+
     internal static class SharePointV2
     {
         public static string Description(string mssadescription, string mssalink, string msopdescription, string msoplink) { return LC.L(@"Store files in a Microsoft SharePoint site via the Microsoft Graph API. Usage of this backend requires that you agree to the terms in {0} ({1}) and {2} ({3}).", mssadescription, mssalink, msopdescription, msoplink); }

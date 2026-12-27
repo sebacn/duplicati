@@ -54,6 +54,11 @@ namespace Duplicati.Library.Backend
         private const string SERVICES_AGREEMENT = "https://www.microsoft.com/en-us/servicesagreement";
         private const string PRIVACY_STATEMENT = "https://privacy.microsoft.com/en-us/privacystatement";
 
+        /// <summary>
+        /// The ID that Graph accepts for the root folder of any drive
+        /// </summary>
+        private const string DRIVE_ROOT_ID = "root";
+
         private const string BASE_ADDRESS = "https://graph.microsoft.com";
 
         private const string UPLOAD_SESSION_FRAGMENT_SIZE_OPTION = "fragment-size";
@@ -130,14 +135,11 @@ namespace Duplicati.Library.Backend
         }
 
         /// <summary>
-        /// Creates the backend with the given message handler in place of the authenticating one,
-        /// so tests can answer the requests without a network
+        /// Creates the backend with the given message handler in place of the one that uses the AuthID,
+        /// for backends that authenticate in another way, and so tests can answer the requests without a network
         /// </summary>
         private protected MicrosoftGraphBackend(string url, string protocolKey, Dictionary<string, string?> options, OAuthHttpMessageHandler? handler)
         {
-            var authId = AuthIdOptionsHelper.Parse(options)
-                .RequireCredentials(TokenUrl);
-
             if (options.TryGetValue(UPLOAD_SESSION_FRAGMENT_SIZE_OPTION, out var fragmentSizeStr) && !string.IsNullOrWhiteSpace(fragmentSizeStr))
             {
                 // A plain number is in bytes, as before; a size such as 20MB is read as one
@@ -169,9 +171,16 @@ namespace Duplicati.Library.Backend
             if (!(options.TryGetValue(UPLOAD_SESSION_FRAGMENT_RETRY_DELAY_OPTION, out var fragmentRetryDelayStr) && int.TryParse(fragmentRetryDelayStr, out this.fragmentRetryDelay)))
                 this.fragmentRetryDelay = UPLOAD_SESSION_FRAGMENT_DEFAULT_RETRY_DELAY;
 
-            this.m_client = handler == null
-                ? new OAuthHttpClient(authId.AuthId!, protocolKey, authId.OAuthUrl)
-                : new OAuthHttpClient(handler);
+            if (handler == null)
+            {
+                var authId = AuthIdOptionsHelper.Parse(options)
+                    .RequireCredentials(TokenUrl);
+                this.m_client = new OAuthHttpClient(authId.AuthId!, protocolKey, authId.OAuthUrl);
+            }
+            else
+            {
+                this.m_client = new OAuthHttpClient(handler);
+            }
             this.m_client.BaseAddress = new System.Uri(BASE_ADDRESS);
 
             this.m_retryAfter = RetryAfterHelper.CreateOrGetRetryAfterHelper(url);
@@ -205,7 +214,7 @@ namespace Duplicati.Library.Backend
 
         /// <inheritdoc/>
         public IList<ICommandLineArgument> SupportedCommands => [
-            .. AuthIdOptionsHelper.GetOptions(TokenUrl),
+            .. AuthenticationCommands,
             new CommandLineArgument(UPLOAD_SESSION_FRAGMENT_SIZE_OPTION, CommandLineArgument.ArgumentType.Size, Strings.MicrosoftGraph.FragmentSizeShort, Strings.MicrosoftGraph.FragmentSizeLong, Library.Utility.Utility.FormatSizeString(UPLOAD_SESSION_FRAGMENT_DEFAULT_SIZE)),
             new CommandLineArgument(UPLOAD_SESSION_FRAGMENT_RETRY_COUNT_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.MicrosoftGraph.FragmentRetryCountShort, Strings.MicrosoftGraph.FragmentRetryCountLong, UPLOAD_SESSION_FRAGMENT_DEFAULT_RETRY_COUNT.ToString()),
             new CommandLineArgument(UPLOAD_SESSION_FRAGMENT_RETRY_DELAY_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.MicrosoftGraph.FragmentRetryDelayShort, Strings.MicrosoftGraph.FragmentRetryDelayLong, UPLOAD_SESSION_FRAGMENT_DEFAULT_RETRY_DELAY.ToString()),
@@ -246,7 +255,7 @@ namespace Duplicati.Library.Backend
             return dnsNames;
         }
 
-        public async Task<IQuotaInfo?> GetQuotaInfoAsync(CancellationToken cancelToken)
+        public virtual async Task<IQuotaInfo?> GetQuotaInfoAsync(CancellationToken cancelToken)
         {
             var drivePrefix = await GetDrivePrefix(cancelToken).ConfigureAwait(false);
             var driveInfo = await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken,
@@ -281,12 +290,23 @@ namespace Duplicati.Library.Backend
 
         protected virtual IList<ICommandLineArgument> AdditionalSupportedCommands => [];
 
+        /// <summary>
+        /// The options that select how the backend signs in
+        /// </summary>
+        protected virtual IList<ICommandLineArgument> AuthenticationCommands => AuthIdOptionsHelper.GetOptions(TokenUrl);
+
+        /// <summary>
+        /// The ID of the item in the drive that the paths start from. This is the root of the drive,
+        /// unless the backend only has access to a folder in it.
+        /// </summary>
+        protected virtual string BaseItemId => DRIVE_ROOT_ID;
+
         private async Task<string> GetDrivePrefix(CancellationToken cancelToken)
             => $"{ApiVersion}{await GetDrivePath(cancelToken).ConfigureAwait(false)}";
 
         public async Task CreateFolderAsync(CancellationToken cancelToken)
         {
-            var parentFolder = "root";
+            var parentFolder = BaseItemId;
             var parentFolderPath = string.Empty;
             var drivePrefix = await GetDrivePrefix(cancelToken).ConfigureAwait(false);
 
@@ -896,7 +916,8 @@ namespace Duplicati.Library.Backend
         /// using the colon-based path addressing scheme.
         /// The path is url encoded segment by segment, because Graph reads the path
         /// in the url percent-decoded.
-        /// If the combined root path and path is empty, the drive root is addressed
+        /// The path starts from the <see cref="BaseItemId"/>, which is the drive root in the examples.
+        /// If the combined root path and path is empty, that item is addressed
         /// directly, without a trailing colon.
         /// For example:
         ///   ("/v1.0/me/drive", "", null, null) => "/v1.0/me/drive/root"
@@ -909,14 +930,15 @@ namespace Duplicati.Library.Backend
         /// <param name="path">Optional path to the item, relative to the backup root folder</param>
         /// <param name="action">Optional action to perform on the item, for example "content" or "children"</param>
         /// <returns>The concatenated url</returns>
-        private static string BuildRootUrl(string drivePrefix, string? rootPath, string? path = null, string? action = null)
+        private string BuildRootUrl(string drivePrefix, string? rootPath, string? path = null, string? action = null)
         {
             var fullPath = (string.IsNullOrWhiteSpace(rootPath) ? string.Empty : rootPath) + path;
 
             var isRoot = string.IsNullOrEmpty(fullPath) || fullPath == "/";
+            var baseItem = BaseItemId == DRIVE_ROOT_ID ? DRIVE_ROOT_ID : $"items/{BaseItemId}";
             var url = isRoot
-                ? $"{drivePrefix}/root"
-                : $"{drivePrefix}/root:{ToUrlPath(fullPath)}";
+                ? $"{drivePrefix}/{baseItem}"
+                : $"{drivePrefix}/{baseItem}:{ToUrlPath(fullPath)}";
 
             if (!string.IsNullOrEmpty(action))
                 url += isRoot ? $"/{action}" : $":/{action}";
