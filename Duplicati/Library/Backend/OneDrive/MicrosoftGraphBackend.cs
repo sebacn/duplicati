@@ -297,7 +297,8 @@ namespace Duplicati.Library.Backend
 
         /// <summary>
         /// The ID of the item in the drive that the paths start from. This is the root of the drive,
-        /// unless the backend only has access to a folder in it.
+        /// unless the backend only has access to a folder in it. It is read after
+        /// <see cref="GetDrivePath"/> has completed, which can find the ID first.
         /// </summary>
         protected virtual string BaseItemId => DRIVE_ROOT_ID;
 
@@ -306,9 +307,9 @@ namespace Duplicati.Library.Backend
 
         public async Task CreateFolderAsync(CancellationToken cancelToken)
         {
+            var drivePrefix = await GetDrivePrefix(cancelToken).ConfigureAwait(false);
             var parentFolder = BaseItemId;
             var parentFolderPath = string.Empty;
-            var drivePrefix = await GetDrivePrefix(cancelToken).ConfigureAwait(false);
 
             foreach (string folder in this.RootPath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
             {

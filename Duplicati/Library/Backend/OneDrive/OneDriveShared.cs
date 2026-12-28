@@ -29,6 +29,7 @@ namespace Duplicati.Library.Backend
     /// Stores files in one folder of a drive that belongs to someone else. The backend signs in as an app
     /// registration in the tenant of the owner, so the computer that runs the backup needs no account there,
     /// and the app can be limited to the folder with the Files.SelectedOperations.Selected permission.
+    /// Without the ID of a folder, it uses the app folder of the app registration, with the Files.ReadWrite.AppFolder permission.
     /// </summary>
     /// <remarks>
     /// Such an app is denied access to the root of the drive, so all items are addressed from the ID of the folder.
@@ -43,13 +44,17 @@ namespace Duplicati.Library.Backend
         private const string PROTOCOL_KEY = "onedriveshared";
 
         private readonly string driveId;
-        private readonly string folderId;
+        private readonly SemaphoreSlim appFolderLock = new SemaphoreSlim(1, 1);
+
+        /// <summary>
+        /// The ID of the folder, or <c>null</c> until the app folder is found
+        /// </summary>
+        private string? folderId;
 
         public OneDriveShared()
         {
             // Constructor needed for dynamic loading to find it
             driveId = null!;
-            folderId = null!;
         }
 
         public OneDriveShared(string url, Dictionary<string, string?> options)
@@ -61,16 +66,53 @@ namespace Duplicati.Library.Backend
             : base(url, PROTOCOL_KEY, options, handler)
         {
             driveId = GetIdOption(options, DRIVE_ID_OPTION);
-            folderId = GetIdOption(options, FOLDER_ID_OPTION);
+            folderId = string.IsNullOrWhiteSpace(options.GetValueOrDefault(FOLDER_ID_OPTION))
+                ? null
+                : GetIdOption(options, FOLDER_ID_OPTION);
         }
 
         public override string ProtocolKey => PROTOCOL_KEY;
 
         public override string DisplayName => Strings.OneDriveShared.DisplayName;
 
-        protected override Task<string> GetDrivePath(CancellationToken cancelToken) => Task.FromResult($"/drives/{driveId}");
+        protected override async Task<string> GetDrivePath(CancellationToken cancelToken)
+        {
+            var drivePath = $"/drives/{driveId}";
+            if (Volatile.Read(ref folderId) == null)
+                await FindAppFolderAsync(drivePath, cancelToken).ConfigureAwait(false);
 
-        protected override string BaseItemId => folderId;
+            return drivePath;
+        }
+
+        protected override string BaseItemId => folderId ?? throw new InvalidOperationException("The app folder is not found yet");
+
+        /// <summary>
+        /// Finds the ID of the app folder. OneDrive creates the folder if it does not exist.
+        /// </summary>
+        private async Task FindAppFolderAsync(string drivePath, CancellationToken cancelToken)
+        {
+            // Only one request at a time, so the first use does not try to create the folder more than once
+            await appFolderLock.WaitAsync(cancelToken).ConfigureAwait(false);
+            try
+            {
+                if (folderId != null)
+                    return;
+
+                var folder = await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken,
+                    ct => GetAsync<DriveItem>($"{ApiVersion}{drivePath}/special/approot", ct)
+                ).ConfigureAwait(false);
+
+                Volatile.Write(ref folderId, folder.Id);
+            }
+            catch (MicrosoftGraphException ex) when (ex.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            {
+                throw new UserInformationException(Strings.OneDriveShared.AppFolderFailed(FOLDER_ID_OPTION), "OneDriveSharedAppFolderFailed", ex);
+            }
+            finally
+            {
+                appFolderLock.Release();
+            }
+        }
 
         protected override DescriptionTemplateDelegate DescriptionTemplate => Strings.OneDriveShared.Description;
 

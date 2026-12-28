@@ -9,13 +9,21 @@
     Run it as an administrator, in Azure Cloud Shell or in PowerShell. You also need to be an owner of the folder,
     for example because it is in your own OneDrive. Use one app for each person or computer.
 
+    With -AppFolder, the app uses its own folder Apps/<name of the app>, which OneDrive creates. The app then needs
+    no access to another folder.
+
     If a step fails, an app registration that was created by this run is deleted again.
 
 .PARAMETER FolderUrl
     The URL of the folder: the address in the browser when the folder is open, or a sharing link to it.
+    With -AppFolder, the address of the OneDrive or library, or of any folder in it.
+
+.PARAMETER AppFolder
+    Uses the app folder of the app, and not the folder in FolderUrl. Requires -AppName or -ClientId.
 
 .PARAMETER AppName
     The name of the new app registration. The default is made from the name of the folder.
+    With -AppFolder, this is also the name of the folder.
 
 .PARAMETER ClientId
     Uses this app registration and does not create one. It gets a new client secret, so this also renews an expired one.
@@ -39,10 +47,16 @@
     ./New-OneDriveSharedDestination.ps1 -FolderUrl "https://..." -ClientId "11111111-2222-3333-4444-555555555555"
 
     Creates a new client secret for an app registration that exists.
+
+.EXAMPLE
+    ./New-OneDriveSharedDestination.ps1 -FolderUrl "https://contoso-my.sharepoint.com/my" -AppFolder -AppName "Backup Anna"
+
+    Uses the folder Apps/Backup Anna in your OneDrive.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$FolderUrl,
+    [switch]$AppFolder,
     [string]$AppName,
     [string]$ClientId,
     [ValidateRange(1, 24)][int]$SecretMonths = 12,
@@ -55,8 +69,9 @@ $ErrorActionPreference = "Stop"
 
 $graph = "https://graph.microsoft.com/v1.0"
 $graphAppId = "00000003-0000-0000-c000-000000000000"
-$permission = "Files.SelectedOperations.Selected"
-$scopes = @("Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All", "Sites.FullControl.All")
+# The app folder needs no permission on a folder, so then the script only needs to read which drive it is
+$permission = if ($AppFolder) { "Files.ReadWrite.AppFolder" } else { "Files.SelectedOperations.Selected" }
+$scopes = @("Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All") + $(if ($AppFolder) { "Sites.Read.All" } else { "Sites.FullControl.All" })
 
 function Invoke-Graph([string]$Method, [string]$Path, $Body) {
     $arguments = @{ Method = $Method; Uri = "$graph$Path"; OutputType = "PSObject" }
@@ -136,9 +151,30 @@ function Find-Folder([uri]$Url) {
     return Invoke-Graph GET "/shares/u!$token/driveItem"
 }
 
+# Finds the drive that an address belongs to, also when the address is only the start page of a OneDrive
+function Find-DriveId([uri]$Url) {
+    if (-not (Get-ServerPath $Url)) {
+        $path = [uri]::UnescapeDataString($Url.AbsolutePath).TrimEnd("/")
+        if ($path -match "^/personal/([^/]+)") {
+            $site = Invoke-Graph GET "/sites/$($Url.Host):/personal/$([uri]::EscapeDataString($Matches[1]))"
+            return (Invoke-Graph GET "/sites/$($site.id)/drive").id
+        }
+        if ($path -eq "" -or $path -eq "/my" -or $path -match "^/_layouts/") {
+            $own = Invoke-Graph GET '/me/drive?$select=id,webUrl'
+            if (([uri]$own.webUrl).Host -ne $Url.Host) { throw "This address does not show which drive it is. Open a folder in it, and copy the address again." }
+            return $own.id
+        }
+    }
+    return (Find-Folder $Url).parentReference.driveId
+}
+
 $url = $null
 if (-not [uri]::TryCreate($FolderUrl.Trim(), [UriKind]::Absolute, [ref]$url) -or $url.Scheme -ne "https" -or $url.Host -notlike "*.sharepoint.com") {
     throw "FolderUrl must be an https address on sharepoint.com. A personal OneDrive does not work with this destination."
+}
+if ($AppFolder -and -not $ClientId) {
+    if (-not $AppName) { throw "-AppFolder needs -AppName, which is also the name of the folder." }
+    if ($AppName -match '["*:<>?/\\|]') { throw 'The app name is also the name of the folder, so it cannot have any of these characters: " * : < > ? / \ |' }
 }
 
 Write-Host "1. Signing in"
@@ -154,14 +190,21 @@ $tenant = (Get-MgContext).TenantId
 
 $createdApp = $null
 try {
-    Write-Host "2. Finding the folder"
-    $folder = Find-Folder $url
-    if (-not $folder) { throw "The folder was not found. Open it in the browser and copy the address again." }
-    if (-not $folder.folder) { throw "'$($folder.name)' is not a folder." }
-    if ($folder.root -or -not $folder.parentReference.id) { throw "This is the root of the drive. Choose a folder in it, so the app does not get access to everything." }
-    $driveId = $folder.parentReference.driveId
-    $folderId = $folder.id
-    Write-Host "  $($folder.webUrl)"
+    if ($AppFolder) {
+        Write-Host "2. Finding the drive"
+        $driveId = Find-DriveId $url
+        if (-not $driveId) { throw "The drive was not found. Open a folder in it, and copy the address again." }
+    }
+    else {
+        Write-Host "2. Finding the folder"
+        $folder = Find-Folder $url
+        if (-not $folder) { throw "The folder was not found. Open it in the browser and copy the address again." }
+        if (-not $folder.folder) { throw "'$($folder.name)' is not a folder." }
+        if ($folder.root -or -not $folder.parentReference.id) { throw "This is the root of the drive. Choose a folder in it, so the app does not get access to everything." }
+        $driveId = $folder.parentReference.driveId
+        $folderId = $folder.id
+        Write-Host "  $($folder.webUrl)"
+    }
 
     Write-Host "3. Preparing the app registration"
     $graphPrincipal = (Invoke-Graph GET ("/servicePrincipals?" + '$filter=' + "appId eq '$graphAppId'" + '&$select=id,appRoles')).value[0]
@@ -204,15 +247,18 @@ try {
         } "Waiting for the new app"
     }
 
-    Write-Host "5. Giving the app access to the folder"
-    $existing = (Invoke-Graph GET "/drives/$driveId/items/$folderId/permissions").value |
-        Where-Object { $_.grantedToV2.application.id -eq $app.appId -and $_.roles -contains "write" }
-    if (-not $existing) {
-        $null = Invoke-WithRetry {
-            Invoke-Graph POST "/drives/$driveId/items/$folderId/permissions" @{
-                roles = @("write"); grantedToV2 = @{ application = @{ id = $app.appId } }
-            }
-        } "Waiting for the access" 6
+    if ($AppFolder) { Write-Host "5. Not needed: the app has access to its app folder" }
+    else {
+        Write-Host "5. Giving the app access to the folder"
+        $existing = (Invoke-Graph GET "/drives/$driveId/items/$folderId/permissions").value |
+            Where-Object { $_.grantedToV2.application.id -eq $app.appId -and $_.roles -contains "write" }
+        if (-not $existing) {
+            $null = Invoke-WithRetry {
+                Invoke-Graph POST "/drives/$driveId/items/$folderId/permissions" @{
+                    roles = @("write"); grantedToV2 = @{ application = @{ id = $app.appId } }
+                }
+            } "Waiting for the access" 6
+        }
     }
 
     Write-Host "6. Creating a client secret"
@@ -224,13 +270,15 @@ try {
     } "Waiting for the new app"
 
     Write-Host "7. Testing the access as the app"
-    $null = Invoke-WithRetry {
+    $result = Invoke-WithRetry {
         $token = Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$tenant/oauth2/v2.0/token" -Body @{
             grant_type = "client_credentials"; client_id = $app.appId; client_secret = $secret.secretText
             scope      = "https://graph.microsoft.com/.default"
         }
-        Invoke-RestMethod -Uri "$graph/drives/$driveId/items/$folderId/children" -Headers @{ Authorization = "Bearer $($token.access_token)" }
+        $test = if ($AppFolder) { "special/approot" } else { "items/$folderId/children" }
+        Invoke-RestMethod -Uri "$graph/drives/$driveId/$test" -Headers @{ Authorization = "Bearer $($token.access_token)" }
     } "Waiting until the access works, which can take some minutes" 30
+    if ($AppFolder) { Write-Host "  $($result.webUrl)" }
 }
 catch {
     if ($createdApp) {
@@ -246,8 +294,9 @@ finally {
 
 $values = [ordered]@{
     "tenant-id" = $tenant; "client-id" = $app.appId; "client-secret" = $secret.secretText
-    "drive-id"  = $driveId; "folder-id" = $folderId
+    "drive-id"  = $driveId
 }
+if (-not $AppFolder) { $values["folder-id"] = $folderId }
 $query = ($values.GetEnumerator() | ForEach-Object { "$($_.Key)=$([uri]::EscapeDataString($_.Value))" }) -join "&"
 $path = ($BackupPath.Trim("/", "\").Split([char[]]"/\") | ForEach-Object { [uri]::EscapeDataString($_) }) -join "/"
 
