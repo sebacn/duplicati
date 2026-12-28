@@ -62,6 +62,7 @@ Every app registration can have a folder of its own, `Apps/<name of the app>`, w
 
 Compared with a shared folder:
 
+- Duplicati can read how much space is free in the drive, and warn when it is low.
 - You cannot choose where the folder is.
 - The app can use its own app folder in **every** OneDrive and SharePoint library of the organization, and not only in this one. It cannot read other files there.
 - Microsoft recommends app folders for settings and temporary files, and not for large files. Use a shared folder if you are not sure.
@@ -117,7 +118,7 @@ In the web interface, select **Set target URL** in the destination step and past
 
 - **The client secret gives access to all backups in the folder**, including deleting them. Do not use one app for several people.
 - **Client secrets expire.** Backups fail from that day, so create a new secret and update the backup job before then.
-- **Free space is not reported**, because the app cannot read the quota of the drive. Set `--quota-size=200GB` on the backup job to get a warning when the backup comes close to a size that you choose.
+- **Free space is not reported for a shared folder**, because the app cannot read the quota of the drive. Set `--quota-size=200GB` on the backup job to get a warning when the backup comes close to a size that you choose. With the app folder, Duplicati can read the free space of the drive, and warns when it is less than 10% of the size of the backup. Change this with `--quota-warning-threshold`.
 - The folder can be renamed or moved in the same drive, because it is found by its ID.
 
 ## Problems

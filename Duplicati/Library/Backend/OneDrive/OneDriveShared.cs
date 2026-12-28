@@ -136,7 +136,7 @@ namespace Duplicati.Library.Backend
             }
             catch (MicrosoftGraphException ex) when (ex.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
-                // The quota is on the drive, which an app with access to only the folder may not read
+                // The quota is on the drive, which an app with access to only a shared folder may not read
                 return null;
             }
         }
