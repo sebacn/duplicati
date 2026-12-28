@@ -50,7 +50,58 @@ This fork adds the destination `onedriveshared`. It stores backups in **one fold
 
 **[How to set up and use `onedriveshared`](./Duplicati/Library/Backend/OneDrive/README.md)**
 
-The official Duplicati releases do not have this destination, so it needs a build of this fork.
+The official Duplicati releases do not have this destination, so it needs a [build of this fork](#build-the-package).
+
+## Build the Package
+
+These steps build the portable Windows package (ZIP) in PowerShell. You need Git, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Node.js](https://nodejs.org/).
+
+1. **Create a key, only once.** The build signs its update information with this key. Choose a password for it, and keep the key file outside the repository. Do not use `testfile.key1` from the repository, because its password is public.
+
+   ```powershell
+   git clone https://github.com/sebacn/duplicati.git C:\Temp\duplicati-release
+   cd C:\Temp\duplicati-release\ReleaseBuilder
+   mkdir C:\Keys
+   dotnet run -- create-key C:\Keys\duplicati-fork.key
+   ```
+
+2. **Build the package.** Use a fresh clone for each build, because the build changes files in it.
+
+   ```powershell
+   $env:UPDATER_KEYFILE = "C:\Keys\duplicati-fork.key"
+   "## Added the onedriveshared destination" | Set-Content changelog-news.txt
+
+   dotnet run -- build debug --version=2.4.2.10201 --targets win-x64-gui.zip `
+     --git-stash-push=false --disable-docker-push=true `
+     --disable-authenticode=true --disable-signcode=true --disable-notarize-signing=true `
+     --disable-gpg-signing=true --disable-s3-upload=true --disable-github-upload=true `
+     --disable-github-pr-merge=true --disable-update-server-reload=true `
+     --disable-discourse-announce=true --disable-clean-source=true
+   ```
+
+   - Enter the password of the key when asked. If Docker is not running, answer `Y` to continue without it.
+   - Use a higher version for each build. `2.4.2.10201` means version `2.4.2.102`, build `01` of this fork. A version that has a tag already is refused.
+
+3. **Get the package** from `ReleaseBuilder\build-temp\packages`. Extract it and start `Duplicati.GUI.TrayIcon.exe`.
+
+The package is not code signed, so Windows can show a warning. It does not accept the official Duplicati updates, so build a new package to get the latest fixes.
+
+## Publish the Package
+
+> **Check the license first.** The package has the modules from the [`proprietary`](./proprietary) folder (Office 365, Google Workspace and their license check). [Their license](./proprietary/LICENSE) does not allow publishing or distributing them, and needs a Duplicati subscription for use in production. Only publish the package with permission from Duplicati Inc., or after these modules are removed from the build. Everyone can download a release of a public repository.
+
+With the [GitHub CLI](https://cli.github.com/), in the `ReleaseBuilder` folder after the build:
+
+```powershell
+gh auth login
+gh release create v2.4.2.10201-onedriveshared (Get-Item build-temp\packages\*.zip).FullName `
+  --repo sebacn/duplicati --target master --draft --prerelease `
+  --title "2.4.2.10201 with onedriveshared" --notes "Unofficial build of a fork. Not code signed."
+```
+
+This creates a draft that only people with write access can see. Check it under **Releases** on GitHub, then choose **Edit** and **Publish release**.
+
+Without the GitHub CLI, open **Releases**, choose **Draft a new release**, enter the tag, and drag the ZIP file into the page.
 
 # Why Use Duplicati?
 
