@@ -242,6 +242,7 @@ public static class QuerystringMasking
         "jottacloud",
         "mega",
         "msgroup",
+        "onedriveshared",
         "onedrivev2",
         "sharepoint",
         // The host is the bucket or the container

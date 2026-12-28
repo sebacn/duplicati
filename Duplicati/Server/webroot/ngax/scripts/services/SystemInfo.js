@@ -75,6 +75,7 @@ backupApp.service('SystemInfo', function($rootScope, $timeout, $cookies, AppServ
                 'googledrive': null,
                 'onedrive': null,
                 'onedrivev2': null,
+                'onedriveshared': null,
                 'sharepoint': null,
                 'msgroup': null,
                 'gcs': null,

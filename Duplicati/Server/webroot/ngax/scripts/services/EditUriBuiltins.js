@@ -17,6 +17,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['googledrive'] = 'templates/backends/oauth.html';
     EditUriBackendConfig.templates['onedrive']    = 'templates/backends/oauth.html';
     EditUriBackendConfig.templates['onedrivev2']  = 'templates/backends/oauth.html';
+    EditUriBackendConfig.templates['onedriveshared'] = 'templates/backends/onedriveshared.html';
     EditUriBackendConfig.templates['sharepoint']  = 'templates/backends/sharepoint.html';
     EditUriBackendConfig.templates['msgroup']     = 'templates/backends/msgroup.html';
     EditUriBackendConfig.templates['openstack']   = 'templates/backends/openstack.html';
@@ -544,6 +545,20 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         EditUriBackendConfig.mergeServerAndPath(scope);
     };
 
+    EditUriBackendConfig.parsers['onedriveshared'] = function (scope, module, server, port, path, options) {
+        scope.onedriveshared_tenant_id = options['--tenant-id'];
+        scope.onedriveshared_client_id = options['--client-id'];
+        scope.onedriveshared_client_secret = options['--client-secret'];
+        scope.onedriveshared_drive_id = options['--drive-id'];
+        scope.onedriveshared_folder_id = options['--folder-id'];
+
+        var nukeopts = ['--tenant-id', '--client-id', '--client-secret', '--drive-id', '--folder-id'];
+        for (var x in nukeopts)
+            delete options[nukeopts[x]];
+
+        EditUriBackendConfig.mergeServerAndPath(scope);
+    };
+
     EditUriBackendConfig.parsers['msgroup'] = function (scope, module, server, port, path, options) {
 
         scope.msgroup_group_email = options['--group-email'];
@@ -842,6 +857,24 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         );
 
         return url;
+    };
+
+    EditUriBackendConfig.builders['onedriveshared'] = function (scope) {
+        var opts = {
+            'tenant-id': scope.onedriveshared_tenant_id,
+            'client-id': scope.onedriveshared_client_id,
+            'client-secret': scope.onedriveshared_client_secret,
+            'drive-id': scope.onedriveshared_drive_id,
+            'folder-id': scope.onedriveshared_folder_id
+        };
+
+        EditUriBackendConfig.merge_in_advanced_options(scope, opts, false);
+
+        return AppUtils.format('{0}://{1}{2}',
+            scope.Backend.Key,
+            scope.Path || '',
+            AppUtils.encodeDictAsUrl(opts)
+        );
     };
 
     EditUriBackendConfig.builders['msgroup'] = function (scope) {
@@ -1207,6 +1240,18 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.validaters['sharepoint']  = EditUriBackendConfig.validaters['authid-base'];
     EditUriBackendConfig.validaters['pcloud']      = EditUriBackendConfig.validaters['pcloud'];
     
+    EditUriBackendConfig.validaters['onedriveshared'] = function (scope, continuation) {
+        var res =
+            EditUriBackendConfig.require_field(scope, 'onedriveshared_tenant_id', gettextCatalog.getString('Tenant ID')) &&
+            EditUriBackendConfig.require_field(scope, 'onedriveshared_client_id', gettextCatalog.getString('Client ID')) &&
+            EditUriBackendConfig.require_field(scope, 'onedriveshared_client_secret', gettextCatalog.getString('Client secret')) &&
+            EditUriBackendConfig.require_field(scope, 'onedriveshared_drive_id', gettextCatalog.getString('Drive ID')) &&
+            EditUriBackendConfig.require_field(scope, 'onedriveshared_folder_id', gettextCatalog.getString('Folder ID'));
+
+        if (res)
+            continuation();
+    };
+
     EditUriBackendConfig.validaters['msgroup'] = function (scope, continuation) {
 
         EditUriBackendConfig.validaters['authid-base'](scope, function () {

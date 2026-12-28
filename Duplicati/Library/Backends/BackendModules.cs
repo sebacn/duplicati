@@ -74,6 +74,7 @@ public static class BackendModules
         new Backend.Mega.MegaBackend(),
         new Backend.MicrosoftGroup(),
         new Backend.OneDrive(),
+        new Backend.OneDriveShared(),
         new Backend.OpenStack.OpenStackStorage(),
         new Backend.Raid0Backend(),
         new Backend.Raid5Backend(),
