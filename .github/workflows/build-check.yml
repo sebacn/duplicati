@@ -2,7 +2,8 @@ name: Build check
 
 # Builds the code of every pull request to master. The job "Build check" is meant to be a
 # required status check for master, so it has no path filter: a check that is skipped
-# would leave the pull request waiting for it.
+# would leave the pull request waiting for it. Instead, the job always runs, and leaves out
+# the build when the pull request only changes documentation.
 on:
   pull_request:
     branches:
@@ -28,14 +29,41 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # The merge of the pull request, and the master commit that it is compared with
+          fetch-depth: 2
+
+      - name: Check if a build is needed
+        id: changes
+        shell: bash
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # --no-renames also lists the old name of a renamed file
+            git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/changed-files"
+            if [ -s "$RUNNER_TEMP/changed-files" ]; then
+              build=false
+              while IFS= read -r -d '' file; do
+                case "$file" in
+                  thirdparty/*) build=true ;; # Has Markdown files that are part of the build
+                  *.md) ;;                    # Documentation
+                  *) build=true ;;            # Anything else can change the build
+                esac
+              done < "$RUNNER_TEMP/changed-files"
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Build needed: $build" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up .NET
+        if: steps.changes.outputs.build == 'true'
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.x
 
       - name: Restore NuGet dependencies
+        if: steps.changes.outputs.build == 'true'
         run: dotnet restore Duplicati.slnx
 
       - name: Build Duplicati
+        if: steps.changes.outputs.build == 'true'
         run: dotnet build --no-restore Duplicati.slnx
