@@ -26,7 +26,30 @@ All five options are required. They can be in the URL, or given as options such 
 
 Values in the URL must be URL encoded. This matters most for the client secret, so it is easier to give it as an option.
 
-## Set up the access
+## Quick setup with a script
+
+[`New-OneDriveSharedDestination.ps1`](../../../../Tools/OneDriveSharedSetup/New-OneDriveSharedDestination.ps1) does the whole setup from the address of a folder, and prints the target URL for Duplicati. Run it once for each person or computer.
+
+You need to be an administrator who can grant admin consent for Microsoft Graph application permissions, such as a Privileged Role Administrator or Global Administrator, and an owner of the folder.
+
+1. Create the folder in OneDrive, open it in the browser, and copy the address.
+2. Open [Azure Cloud Shell](https://shell.azure.com) and choose PowerShell, or use PowerShell on your computer.
+3. Download the script and run it:
+
+   ```powershell
+   Invoke-WebRequest https://raw.githubusercontent.com/sebacn/duplicati/master/Tools/OneDriveSharedSetup/New-OneDriveSharedDestination.ps1 -OutFile setup.ps1
+   ./setup.ps1 -FolderUrl "<address of the folder>"
+   ```
+
+4. Sign in, and accept the permissions that the script asks for. They are for you as the administrator, and not for the backup app.
+5. Copy the line that starts with `onedriveshared://`.
+6. In Duplicati, open the destination step of a backup, select **Set target URL**, paste the line, and select **Override target URL**. Then select **Test now**.
+
+The line contains the client secret, so treat it as a password.
+
+To renew a client secret, run the script again with `-ClientId <client-id>`, and paste the new line in the backup. If you used `-BackupPath`, give the same path again. Other options are described in the script.
+
+## Set up the access by hand
 
 Do this once for each person or computer. With an app registration of its own, each one can only reach its own folder.
 
@@ -70,7 +93,7 @@ The `write` role is needed to make backups and to delete old versions. To remove
 Duplicati.CommandLine backup "onedriveshared://laptop" "C:\Users\Anna\Documents" --tenant-id=<tenant> --client-id=<client> --client-secret=<secret> --drive-id=<drive> --folder-id=<folder> --passphrase=<passphrase>
 ```
 
-In the web interface, choose **Microsoft OneDrive Shared Folder**. If it shows no fields for the five values, add them as advanced options.
+In the web interface, select **Set target URL** in the destination step and paste the URL. It fills in the path and the five values. The interface can show the type as `onedriveshared` and "Unknown destination type", which does not affect the backup.
 
 ## Good to know
 
