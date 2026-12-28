@@ -97,7 +97,9 @@ public static class BackendModules
         new Backend.DrimeCloud.DrimeBackend(),
         new Backend.Internxt.InternxtBackend(),
     }
+#if !EXCLUDE_PROPRIETARY
     .Concat(Proprietary.LoaderHelper.BackendModules.LicensedBackendModules)
+#endif
 
     .WhereNotNull()
     .ToList();

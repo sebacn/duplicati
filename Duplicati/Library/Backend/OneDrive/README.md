@@ -114,6 +114,16 @@ Duplicati.CommandLine backup "onedriveshared://laptop" "C:\Users\Anna\Documents"
 
 In the web interface, select **Set target URL** in the destination step and paste the URL. It fills in the path and the other values. The interface can show the type as `onedriveshared` and "Unknown destination type", which does not affect the backup.
 
+## Build a Windows package
+
+The official Duplicati packages do not have this destination. To build a package of this fork:
+
+1. Open **Actions**, then **Build Windows package**, and choose **Run workflow**.
+2. Enter a version, such as `2.4.2.10201`. Use a higher last number for each build. A version that has a tag already is refused.
+3. When the run is done, download the ZIP file from **Artifacts** at the bottom of the page of the run. It is kept for 30 days.
+
+The package is portable: extract it and start `Duplicati.GUI.TrayIcon.exe`. It is not code signed, so Windows can show a warning. It does not accept updates, so build a new package to get the latest fixes. The modules in the `proprietary` folder (Office 365 and Google Workspace) are left out, because their license does not allow passing them on.
+
 ## Good to know
 
 - **The client secret gives access to all backups in the folder**, including deleting them. Do not use one app for several people.

@@ -599,7 +599,9 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
             LogLevels = systeminfo.LogLevels,
             SpecialFolders = systeminfo.SpecialFolders,
             APIExtensions = SupportedAPIExtensions
+#if !EXCLUDE_PROPRIETARY
                 .Concat(Proprietary.LoaderHelper.Configuration.LicensedAPIExtensions)
+#endif
                 .Where(ext => !disabledAPIExtensions.Contains(ext))
                 .Where(ext => ext != RestoreDownloadExtension || !connection.ApplicationSettings.DisableRestoreDownload).ToArray(),
             APIScopes = APIScopes,
@@ -616,8 +618,13 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
             DefaultOAuthURLv2 = AuthIdOptionsHelper.DUPLICATI_OAUTH_SERVICE_NEW,
             AllowedOAuthServers = Duplicati.Library.Utility.OAuthServerAllowList.AllowedServers,
             PowerModeProviders = systeminfo.PowerModeProviders,
+#if EXCLUDE_PROPRIETARY
+            LocalLicenseStatus = SystemInfoDto.LicenseStatusDto.NotConfigured,
+            RemoteLicenseStatus = SystemInfoDto.LicenseStatusDto.NotConfigured,
+#else
             LocalLicenseStatus = SystemInfoDto.LicenseStatusDto.Map(Proprietary.LicenseChecker.LicenseHelper.GetLocalLicenseData()),
             RemoteLicenseStatus = SystemInfoDto.LicenseStatusDto.Map(Proprietary.LicenseChecker.LicenseHelper.GetRemoteLicenseData()),
+#endif
             DatabaseFieldsEncrypted = connection.ApplicationSettings.EncryptedFields,
             PreloadSettingsPaths = PreloadSettingsLoader.GetPreloadSettingsPaths()
                 .Select(x => new SystemInfoDto.PreloadSettingsPathDto { Path = x.Path, Exists = x.Exists })

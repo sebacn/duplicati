@@ -1,0 +1,13 @@
+<Project>
+
+  <!--
+    Set ExcludeProprietary=true (as an environment variable or with -p:ExcludeProprietary=true)
+    to build the applications without the modules in the "proprietary" folder, which have
+    their own license. The unit tests need these modules, so the solution as a whole does not
+    build with this setting.
+  -->
+  <PropertyGroup Condition="'$(ExcludeProprietary)' == 'true'">
+    <DefineConstants>$(DefineConstants);EXCLUDE_PROPRIETARY</DefineConstants>
+  </PropertyGroup>
+
+</Project>

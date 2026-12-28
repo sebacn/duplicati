@@ -213,7 +213,9 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
                 if (newLicenseKey != currentLicenseKey)
                 {
                     connection.ApplicationSettings.ClientLicenseKey = newLicenseKey;
+#if !EXCLUDE_PROPRIETARY
                     Duplicati.Proprietary.LicenseChecker.LicenseHelper.SetRemoteClientLicenseKey(newLicenseKey);
+#endif
                 }
 
                 // The settings above are needed to report to the console. The rest changes what runs on this machine,

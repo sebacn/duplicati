@@ -1,0 +1,131 @@
+name: Build Windows package
+
+# Builds the portable Windows package (ZIP) of this fork, which has the "onedriveshared"
+# destination. Start it from the Actions tab, and download the package from the page of
+# the run. It does not create a tag or a release, and the package is not code signed.
+#
+# The modules in the "proprietary" folder are left out, because their license does not
+# allow passing them on, and artifacts of a public repository can be downloaded by others.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, such as 2.4.2.10201 (based on 2.4.2.102, build 01 of this fork)"
+        required: true
+        type: string
+  pull_request:
+    # Tests this file when it is changed
+    branches:
+      - master
+    paths:
+      - .github/workflows/build-windows-package.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-package-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build_windows_package:
+    name: Build Windows package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check the version
+        env:
+          # The fallback is only used to test this file in a pull request
+          VERSION: ${{ inputs.version || '2.4.2.65000' }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]{1,5}(\.[0-9]{1,5}){3}$ ]]; then
+            echo "::error::The version must have four numbers, such as 2.4.2.10201"
+            exit 1
+          fi
+          for number in ${VERSION//./ }; do
+            if (( 10#$number > 65534 )); then
+              echo "::error::Each number in the version can be at most 65534"
+              exit 1
+            fi
+          done
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.x
+
+      - name: Build package
+        working-directory: ReleaseBuilder
+        env:
+          ExcludeProprietary: "true"
+          UPDATER_KEYFILE: ${{ runner.temp }}/updater.key
+        run: |
+          # The application only accepts updates that are signed with the key it was built with.
+          # This key is thrown away after the build, so the package never updates itself:
+          # neither to an official version without "onedriveshared", nor to anything else.
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          dotnet run -- create-key "$UPDATER_KEYFILE" --password="$password"
+
+          echo "## Build of the fork with the onedriveshared destination" > changelog-news.txt
+          dotnet run -- build debug \
+            --version="$VERSION" \
+            --targets win-x64-gui.zip \
+            --password="$password" \
+            --keep-builds=true \
+            --git-stash-push=false \
+            --disable-docker-push=true \
+            --disable-authenticode=true \
+            --disable-signcode=true \
+            --disable-notarize-signing=true \
+            --disable-gpg-signing=true \
+            --disable-s3-upload=true \
+            --disable-github-upload=true \
+            --disable-github-pr-merge=true \
+            --disable-update-server-reload=true \
+            --disable-discourse-announce=true \
+            --disable-clean-source=true
+
+      - name: Check package
+        id: package
+        run: |
+          shopt -s nullglob
+          packages=(ReleaseBuilder/build-temp/packages/*-win-x64-gui.zip)
+          if [ "${#packages[@]}" -ne 1 ]; then
+            echo "::error::Expected one package, but found ${#packages[@]}"
+            exit 1
+          fi
+          package="${packages[0]}"
+          unzip -Z1 "$package" > "$RUNNER_TEMP/files"
+          if grep -i "proprietary" "$RUNNER_TEMP/files"; then
+            echo "::error::The package has proprietary modules"
+            exit 1
+          fi
+          grep -q "/Duplicati.GUI.TrayIcon.exe$" "$RUNNER_TEMP/files"
+          unzip -p "$package" "*/Duplicati.Library.Backend.OneDrive.dll" > "$RUNNER_TEMP/onedrive.dll"
+          if ! grep -qa "OneDriveShared" "$RUNNER_TEMP/onedrive.dll"; then
+            echo "::error::The package does not have the onedriveshared destination"
+            exit 1
+          fi
+          echo "path=$package" >> "$GITHUB_OUTPUT"
+          {
+            echo "Package: \`$(basename "$package")\`"
+            echo
+            echo "SHA-256: \`$(sha256sum "$package" | cut -d ' ' -f 1)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.path }}
+          # The package is a ZIP file already
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

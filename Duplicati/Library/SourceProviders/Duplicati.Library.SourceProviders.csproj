@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../proprietary/LoaderHelper/Duplicati.Proprietary.LoaderHelper.csproj" />
+    <ProjectReference Include="../../../proprietary/LoaderHelper/Duplicati.Proprietary.LoaderHelper.csproj" Condition="'$(ExcludeProprietary)' != 'true'" />
     <ProjectReference Include="../Interface/Duplicati.Library.Interface.csproj" />
     <ProjectReference Include="../SourceProvider/Builtin/Duplicati.Library.SourceProvider.Builtin.csproj" />
     <ProjectReference Include="../SourceProvider/DiskImage/Duplicati.Library.SourceProvider.DiskImage.csproj" />

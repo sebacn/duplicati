@@ -407,6 +407,20 @@ public sealed record SystemInfoDto
         public required Dictionary<string, string>? Features { get; init; }
 
         /// <summary>
+        /// The status when there is no license.
+        /// </summary>
+        public static LicenseStatusDto NotConfigured => new LicenseStatusDto
+        {
+            IsConfigured = false,
+            IsValid = false,
+            IsInGracePeriod = false,
+            ExpiresAt = null,
+            ExpiresWithGraceAt = null,
+            Features = null
+        };
+
+#if !EXCLUDE_PROPRIETARY
+        /// <summary>
         /// Maps the license data to a DTO.
         /// </summary>
         /// <param name="data">The license data to map.</param>
@@ -422,15 +436,8 @@ public sealed record SystemInfoDto
                     ExpiresWithGraceAt = data.ValidToWithGrace,
                     Features = data.Features
                 }
-                : new LicenseStatusDto
-                {
-                    IsConfigured = false,
-                    IsValid = false,
-                    IsInGracePeriod = false,
-                    ExpiresAt = null,
-                    ExpiresWithGraceAt = null,
-                    Features = null
-                };
+                : NotConfigured;
+#endif
     }
 
     /// <summary>
