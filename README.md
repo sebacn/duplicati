@@ -40,6 +40,18 @@ We also provide a comprehensive [Duplicati manual](https://docs.duplicati.com), 
 - Supports backing up open or locked files using Volume Snapshot Service (VSS) on Windows or Logical Volume Manager (LVM) on Linux.
 - Advanced options for filters, deletion rules, transfer settings, bandwidth limits, and more.
 
+# Added in This Fork: Microsoft OneDrive Shared Folder
+
+This fork adds the destination `onedriveshared`. It stores backups in **one folder** of a OneDrive for Business or SharePoint drive.
+
+- Gives each person a backup folder of their own, without access to the rest of the drive.
+- Signs in as an app registration in Microsoft Entra, without an AuthID, an OAuth server, or an account for the person who makes the backup.
+- Needs five parameters: `tenant-id`, `client-id`, `client-secret`, `drive-id`, and `folder-id`.
+
+**[How to set up and use `onedriveshared`](./Duplicati/Library/Backend/OneDrive/README.md)**
+
+The official Duplicati releases do not have this destination, so it needs a build of this fork.
+
 # Why Use Duplicati?
 
 Keep your data safe, store it remotely, and back it up regularly! Many backup solutions fail to meet these essential requirements, but Duplicati excels at all three:
