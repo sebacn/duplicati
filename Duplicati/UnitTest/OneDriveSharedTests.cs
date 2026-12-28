@@ -54,6 +54,7 @@ public class OneDriveSharedTests : BasicSetupHelper
 {
     private const string DriveId = "b!drive-1_A";
     private const string FolderId = "01SHAREDFOLDER";
+    private const string AppFolderId = "01APPFOLDER";
 
     /// <summary>
     /// A drive in memory, with access to only the shared folder
@@ -63,7 +64,8 @@ public class OneDriveSharedTests : BasicSetupHelper
         private sealed record Item(string Id, string ParentId, string Name, byte[]? Content);
 
         private readonly object _lock = new();
-        private readonly Dictionary<string, Item> _items = new() { [FolderId] = new(FolderId, "parent", "Anna", null) };
+        private readonly Dictionary<string, Item> _items = [];
+        private readonly bool _appFolder;
         private readonly Dictionary<string, (string ParentId, string Name, MemoryStream Data)> _uploads = [];
         private int _nextId;
 
@@ -74,7 +76,13 @@ public class OneDriveSharedTests : BasicSetupHelper
         public int TokenLifetime { get; set; } = 3600;
         public string? RejectedToken { get; set; }
 
-        public FolderOnlyGraph() : base("tenant-1", "client-1", "s3cr&t=") { }
+        /// <param name="appFolder">If the app has access to its app folder, which does not exist yet, and not to the shared folder</param>
+        public FolderOnlyGraph(bool appFolder = false) : base("tenant-1", "client-1", "s3cr&t=")
+        {
+            _appFolder = appFolder;
+            if (!appFolder)
+                _items[FolderId] = new(FolderId, "parent", "Anna", null);
+        }
 
         public string[] FileNames { get { lock (_lock) return _items.Values.Where(x => x.Content != null).Select(x => x.Name).ToArray(); } }
 
@@ -122,6 +130,12 @@ public class OneDriveSharedTests : BasicSetupHelper
             var token = request.Headers.Authorization?.Parameter;
             if (token == null || token == RejectedToken)
                 return Json(HttpStatusCode.Unauthorized, new { });
+
+            if (_appFolder && path == $"/v1.0/drives/{DriveId}/special/approot")
+            {
+                _items.TryAdd(AppFolderId, new(AppFolderId, "apps", "Duplicati", null));
+                return Json(HttpStatusCode.OK, Describe(_items[AppFolderId]));
+            }
 
             var match = Regex.Match(path, $"^/v1.0/drives/{Regex.Escape(DriveId)}/items/([^/:]+)(?::/([^:]+?):?(?=/(?:children|content|createUploadSession)$|$))?(/.*)?$");
             if (!match.Success || !_items.TryGetValue(match.Groups[1].Value, out var item))
@@ -201,6 +215,13 @@ public class OneDriveSharedTests : BasicSetupHelper
         ["folder-id"] = FolderId,
     };
 
+    private static OneDriveShared CreateForAppFolder(FolderOnlyGraph graph, string path = "", string? folderId = null)
+    {
+        var options = Options();
+        options["folder-id"] = folderId;
+        return new($"onedriveshared://{path}", options, graph);
+    }
+
     private static OneDriveShared Create(FolderOnlyGraph graph, string path = "")
         => new($"onedriveshared://{path}", Options(), graph);
 
@@ -211,12 +232,14 @@ public class OneDriveSharedTests : BasicSetupHelper
     public void PathsStartFromTheSharedFolder(string path, string? action, string expected)
         => Assert.That(Create(new FolderOnlyGraph(), Uri.EscapeDataString(path).Replace("%2F", "/")).RootItemUrl("/v1.0/drives/D", action: action), Is.EqualTo(expected));
 
-    [TestCase("")]
-    [TestCase("PC1/Daily")]
-    public async Task AllOperationsStayInTheSharedFolder(string path)
+    [TestCase("", false)]
+    [TestCase("PC1/Daily", false)]
+    [TestCase("", true)]
+    [TestCase("PC1/Daily", true)]
+    public async Task AllOperationsStayInTheFolder(string path, bool appFolder)
     {
-        var graph = new FolderOnlyGraph();
-        using var backend = Create(graph, path);
+        var graph = new FolderOnlyGraph(appFolder);
+        using var backend = appFolder ? CreateForAppFolder(graph, path) : Create(graph, path);
         var ct = CancellationToken.None;
 
         if (path != "")
@@ -246,6 +269,45 @@ public class OneDriveSharedTests : BasicSetupHelper
 
         Assert.That(await backend.GetDNSNamesAsync(ct), Is.EquivalentTo(new[] { "graph.microsoft.com", "upload.invalid" }));
         Assert.That(graph.Denied, Is.Empty);
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase(" ")]
+    public async Task WithoutAFolderIdTheAppFolderIsFoundOnce(string? folderId)
+    {
+        var graph = new FolderOnlyGraph(appFolder: true);
+        using var backend = CreateForAppFolder(graph, folderId: folderId);
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => backend.TestAsync(false, CancellationToken.None)));
+        Assert.That(graph.Requests.Count(x => x.EndsWith("/special/approot")), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ANewFolderPathCanBeTheFirstRequestInTheAppFolder()
+    {
+        var graph = new FolderOnlyGraph(appFolder: true);
+        using var backend = CreateForAppFolder(graph, "PC1/Daily");
+        await backend.CreateFolderAsync(CancellationToken.None);
+        await backend.TestAsync(true, CancellationToken.None);
+        Assert.That(graph.Denied, Is.Empty);
+    }
+
+    [Test]
+    public void AMissingFolderIdIsExplainedWhenThereIsNoAppFolder()
+    {
+        var graph = new FolderOnlyGraph();
+        using var backend = CreateForAppFolder(graph);
+        var ex = Assert.ThrowsAsync<UserInformationException>(() => backend.TestAsync(false, CancellationToken.None))!;
+        Assert.That(ex.Message, Does.Contain("--folder-id").And.Contain("Files.ReadWrite.AppFolder"));
+    }
+
+    [Test]
+    public async Task WithAFolderIdTheAppFolderIsNotUsed()
+    {
+        var graph = new FolderOnlyGraph();
+        using var backend = Create(graph);
+        await backend.TestAsync(true, CancellationToken.None);
+        Assert.That(graph.Requests.Where(x => x.Contains("approot")), Is.Empty);
     }
 
     [Test]
@@ -319,7 +381,6 @@ public class OneDriveSharedTests : BasicSetupHelper
     [TestCase("client-id")]
     [TestCase("client-secret")]
     [TestCase("drive-id")]
-    [TestCase("folder-id")]
     public void EveryOptionIsRequired(string name)
     {
         var options = Options();
@@ -354,10 +415,11 @@ public class OneDriveSharedTests : BasicSetupHelper
     public void TheSecretIsKeptWhenThePathIsChanged()
         => Assert.That(QuerystringMasking.IsSameDestination("onedriveshared://PC1?drive-id=a", "onedriveshared://PC2?drive-id=a"), Is.True);
 
-    [Test]
-    public async Task ABackupCanBeRestored()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ABackupCanBeRestored(bool appFolder)
     {
-        InMemoryShared.Graph = new FolderOnlyGraph();
+        InMemoryShared.Graph = new FolderOnlyGraph(appFolder);
         BackendLoader.AddBackend(new InMemoryShared());
         var source = Path.Combine(DATAFOLDER, "file.bin");
         var data = RandomNumberGenerator.GetBytes(6_000_000);
@@ -366,6 +428,8 @@ public class OneDriveSharedTests : BasicSetupHelper
         var options = TestOptions;
         foreach (var x in Options())
             options[x.Key] = x.Value;
+        if (appFolder)
+            options.Remove("folder-id");
 
         using (var c = new Controller("onedrivesharedtest://PC1/Daily", options, null))
         {

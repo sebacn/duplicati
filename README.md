@@ -46,7 +46,7 @@ This fork adds the destination `onedriveshared`. It stores backups in **one fold
 
 - Gives each person a backup folder of their own, without access to the rest of the drive.
 - Signs in as an app registration in Microsoft Entra, without an AuthID, an OAuth server, or an account for the person who makes the backup.
-- Needs five parameters: `tenant-id`, `client-id`, `client-secret`, `drive-id`, and `folder-id`.
+- Needs the parameters `tenant-id`, `client-id`, `client-secret`, `drive-id`, and `folder-id`. Without `folder-id`, it uses the app folder of the app registration.
 
 **[How to set up and use `onedriveshared`](./Duplicati/Library/Backend/OneDrive/README.md)**
 

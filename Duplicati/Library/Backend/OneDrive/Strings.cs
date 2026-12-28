@@ -49,14 +49,15 @@ namespace Duplicati.Library.Backend.Strings
         public static string DisplayName { get { return LC.L(@"Microsoft OneDrive Shared Folder"); } }
         public static string TenantIdLong { get { return LC.L(@"The ID or a verified domain name of the Microsoft Entra tenant that owns the drive."); } }
         public static string TenantIdShort { get { return LC.L(@"The Microsoft Entra tenant"); } }
-        public static string ClientIdLong { get { return LC.L(@"The application (client) ID of the app registration. The app needs the application permission Files.SelectedOperations.Selected, and the write role on the shared folder."); } }
+        public static string ClientIdLong { get { return LC.L(@"The application (client) ID of the app registration. The app needs the application permission Files.SelectedOperations.Selected and the write role on the shared folder, or the application permission Files.ReadWrite.AppFolder to use its app folder."); } }
         public static string ClientIdShort { get { return LC.L(@"The application (client) ID"); } }
         public static string ClientSecretLong { get { return LC.L(@"The value of a client secret of the app registration. This is not the ID of the secret."); } }
         public static string ClientSecretShort { get { return LC.L(@"The client secret"); } }
         public static string DriveIdLong { get { return LC.L(@"The ID of the drive that has the shared folder. Graph returns it as parentReference.driveId for the folder."); } }
         public static string DriveIdShort { get { return LC.L(@"The ID of the drive"); } }
-        public static string FolderIdLong { get { return LC.L(@"The item ID of the shared folder. The path in the URL is a path inside this folder, and can be empty."); } }
+        public static string FolderIdLong { get { return LC.L(@"The item ID of the shared folder. The path in the URL is a path inside this folder, and can be empty. If this option is not set, the app folder of the app registration is used, which is Apps/<name of the app> in the drive. OneDrive creates it when it is first used."); } }
         public static string FolderIdShort { get { return LC.L(@"The ID of the shared folder"); } }
+        public static string AppFolderFailed(string option) { return LC.L(@"The app registration has no access to an app folder in the drive. Set the option --{0} to the ID of the shared folder, or give the app the application permission Files.ReadWrite.AppFolder to use its app folder.", option); }
         public static string MissingOption(string option) { return LC.L(@"The option --{0} is required", option); }
         public static string InvalidOption(string option) { return LC.L(@"The value of the option --{0} has characters that are not valid in an ID", option); }
         public static string SignInFailed(string message) { return LC.L(@"Failed to sign in as the app registration: {0}", message); }

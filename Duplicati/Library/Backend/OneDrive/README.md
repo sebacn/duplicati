@@ -12,7 +12,7 @@ It does not work with a personal OneDrive, because app registrations cannot sign
 onedriveshared://<path>?tenant-id=<tenant>&client-id=<client>&client-secret=<secret>&drive-id=<drive>&folder-id=<folder>
 ```
 
-All five options are required. They can be in the URL, or given as options such as `--tenant-id=<tenant>`.
+The first four options are required. Without `folder-id`, the [app folder](#use-the-app-folder) is used. The options can be in the URL, or given as options such as `--tenant-id=<tenant>`.
 
 | Option | Value | Where to find it |
 |---|---|---|
@@ -20,9 +20,9 @@ All five options are required. They can be in the URL, or given as options such 
 | `client-id` | Application (client) ID | Entra: overview of the app registration |
 | `client-secret` | **Value** of a client secret, not the Secret ID | Entra: Certificates & secrets. Only shown once, when it is created |
 | `drive-id` | ID of the drive that has the folder | Graph: `parentReference.driveId` of the folder |
-| `folder-id` | Item ID of the shared folder | Graph: `id` of the folder |
+| `folder-id` | Item ID of the shared folder. Leave it out to use the app folder | Graph: `id` of the folder |
 
-`<path>` is optional. It is a path **inside** the shared folder, and Duplicati creates it if it does not exist. Use a different path for each backup job.
+`<path>` is optional. It is a path **inside** the shared folder or app folder, and Duplicati creates it if it does not exist. Use a different path for each backup job.
 
 Values in the URL must be URL encoded. This matters most for the client secret, so it is easier to give it as an option.
 
@@ -48,6 +48,25 @@ You need to be an administrator who can grant admin consent for Microsoft Graph 
 The line contains the client secret, so treat it as a password.
 
 To renew a client secret, run the script again with `-ClientId <client-id>`, and paste the new line in the backup. If you used `-BackupPath`, give the same path again. Other options are described in the script.
+
+## Use the app folder
+
+Every app registration can have a folder of its own, `Apps/<name of the app>`, which OneDrive creates when it is first used. This needs no access to another folder, and no `folder-id`.
+
+- Give the app the **application** permission `Files.ReadWrite.AppFolder`, grant admin consent, and leave out `folder-id`.
+- With the script, add `-AppFolder` and a name. The name of the app is also the name of the folder:
+
+  ```powershell
+  ./setup.ps1 -FolderUrl "<address of the OneDrive>" -AppFolder -AppName "Backup Anna"
+  ```
+
+Compared with a shared folder:
+
+- Duplicati can read how much space is free in the drive, and warn when it is low.
+- You cannot choose where the folder is.
+- The app can use its own app folder in **every** OneDrive and SharePoint library of the organization, and not only in this one. It cannot read other files there.
+- Microsoft recommends app folders for settings and temporary files, and not for large files. Use a shared folder if you are not sure.
+- Do not give one app both permissions unless it needs both.
 
 ## Set up the access by hand
 
@@ -93,20 +112,21 @@ The `write` role is needed to make backups and to delete old versions. To remove
 Duplicati.CommandLine backup "onedriveshared://laptop" "C:\Users\Anna\Documents" --tenant-id=<tenant> --client-id=<client> --client-secret=<secret> --drive-id=<drive> --folder-id=<folder> --passphrase=<passphrase>
 ```
 
-In the web interface, select **Set target URL** in the destination step and paste the URL. It fills in the path and the five values. The interface can show the type as `onedriveshared` and "Unknown destination type", which does not affect the backup.
+In the web interface, select **Set target URL** in the destination step and paste the URL. It fills in the path and the other values. The interface can show the type as `onedriveshared` and "Unknown destination type", which does not affect the backup.
 
 ## Good to know
 
 - **The client secret gives access to all backups in the folder**, including deleting them. Do not use one app for several people.
 - **Client secrets expire.** Backups fail from that day, so create a new secret and update the backup job before then.
-- **Free space is not reported**, because the app cannot read the quota of the drive. Set `--quota-size=200GB` on the backup job to get a warning when the backup comes close to a size that you choose.
+- **Free space is not reported for a shared folder**, because the app cannot read the quota of the drive. Set `--quota-size=200GB` on the backup job to get a warning when the backup comes close to a size that you choose. With the app folder, Duplicati can read the free space of the drive, and warns when it is less than 10% of the size of the backup. Change this with `--quota-warning-threshold`.
 - The folder can be renamed or moved in the same drive, because it is found by its ID.
 
 ## Problems
 
 | Message | Likely cause |
 |---|---|
-| `The option --... is required` | One of the five options is missing |
+| `The option --... is required` | One of the required options is missing |
+| `The app registration has no access to an app folder` | `folder-id` is missing, or the app does not have the permission `Files.ReadWrite.AppFolder` |
 | `AADSTS7000215` | Wrong client secret. Check that it is the value and not the Secret ID |
 | `AADSTS7000222` | The client secret has expired |
 | `AADSTS700016` | Wrong client ID or tenant ID |

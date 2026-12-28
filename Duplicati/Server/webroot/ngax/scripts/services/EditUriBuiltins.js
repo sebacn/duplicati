@@ -1245,8 +1245,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
             EditUriBackendConfig.require_field(scope, 'onedriveshared_tenant_id', gettextCatalog.getString('Tenant ID')) &&
             EditUriBackendConfig.require_field(scope, 'onedriveshared_client_id', gettextCatalog.getString('Client ID')) &&
             EditUriBackendConfig.require_field(scope, 'onedriveshared_client_secret', gettextCatalog.getString('Client secret')) &&
-            EditUriBackendConfig.require_field(scope, 'onedriveshared_drive_id', gettextCatalog.getString('Drive ID')) &&
-            EditUriBackendConfig.require_field(scope, 'onedriveshared_folder_id', gettextCatalog.getString('Folder ID'));
+            EditUriBackendConfig.require_field(scope, 'onedriveshared_drive_id', gettextCatalog.getString('Drive ID'));
 
         if (res)
             continuation();
