@@ -40,13 +40,20 @@ We also provide a comprehensive [Duplicati manual](https://docs.duplicati.com), 
 - Supports backing up open or locked files using Volume Snapshot Service (VSS) on Windows or Logical Volume Manager (LVM) on Linux.
 - Advanced options for filters, deletion rules, transfer settings, bandwidth limits, and more.
 
-# Added in This Fork: Microsoft OneDrive Shared Folder
+# Added in This Fork: Microsoft OneDrive Shared Folder and App Folder
 
-This fork adds the destination `onedriveshared`. It stores backups in **one folder** of a OneDrive for Business or SharePoint drive.
+This fork adds the destination `onedriveshared` for OneDrive for Business and SharePoint. It covers two options:
 
-- Gives each person a backup folder of their own, without access to the rest of the drive.
-- Signs in as an app registration in Microsoft Entra, without an AuthID, an OAuth server, or an account for the person who makes the backup.
-- Needs the parameters `tenant-id`, `client-id`, `client-secret`, `drive-id`, and `folder-id`. Without `folder-id`, it uses the app folder of the app registration.
+| Option | Where the backups are | Use it when | Set up by hand |
+|---|---|---|---|
+| **Shared folder** | A folder that you choose | You want the app to reach only this one folder. Recommended for most backups | [Steps](./Duplicati/Library/Backend/OneDrive/README.md#set-up-a-shared-folder-by-hand) |
+| **App folder** | `Apps/<name of the app>`, made by OneDrive | You want a simpler setup, and to see the free space in Duplicati | [Steps](./Duplicati/Library/Backend/OneDrive/README.md#set-up-the-app-folder-by-hand) |
+
+Both options:
+
+- Give each person or computer a backup folder of its own, without access to the other files in the drive.
+- Sign in as an app registration in Microsoft Entra, without an AuthID, an OAuth server, or an account for the person who makes the backup.
+- Need the parameters `tenant-id`, `client-id`, `client-secret`, and `drive-id`. The shared folder also needs `folder-id`. Without it, Duplicati uses the app folder.
 
 **[How to set up and use `onedriveshared`](./Duplicati/Library/Backend/OneDrive/README.md)**
 
